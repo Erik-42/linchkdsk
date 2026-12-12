@@ -494,6 +494,8 @@ int mft_walk(linchkdsk_ctx_t *ctx, mft_walk_cb_t cb, void *priv);
 typedef int (*index_walk_cb_t)(linchkdsk_ctx_t *ctx, MFT_REF dir_ref,
                                 const index_entry_t *entry, void *priv);
 int index_walk(linchkdsk_ctx_t *ctx, MFT_REF dir_ref, index_walk_cb_t cb, void *priv);
+int index_walk_named(linchkdsk_ctx_t *ctx, MFT_REF dir_ref, const char *index_name,
+                     index_walk_cb_t cb, void *priv);
 
 /* Bitmap operations (from bitmap.c) */
 int bitmap_mark_bad(linchkdsk_ctx_t *ctx, uint64_t lcn, uint32_t count);

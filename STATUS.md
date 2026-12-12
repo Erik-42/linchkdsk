@@ -122,7 +122,9 @@ Nécessite `sudo ./scripts/install-sudoers.sh` (règle NOPASSWD ciblée).
 3. **`$Secure`/`$Extend`** : `$Secure` vérifié (SDS + lookups SII), entrées
    SII/SDH encodées et insertion validée en test isolé, réaffectation sûre des
    `security_id` ; `$Extend` vérifie `$ObjId/$Quota/$Reparse` et leurs index
-   `$O/$Q/$R`. Rebuild `$Extend` non implémenté.
+   `$O/$Q/$R` via un parcours d'index générique (nom d'index paramétrable) :
+   les index `$O`, `$Q`, `$R` sont désormais réellement parcourus et les
+   corruptions signalées. Rebuild `$Extend` non implémenté.
 3. **Orphelins** : fait (création `\found.NNN`, relien via `ntfs_link`,
    données relisibles, volume cohérent).
 4. **Bad clusters** : détection, marquage `$Bitmap` et mise à jour réelle de

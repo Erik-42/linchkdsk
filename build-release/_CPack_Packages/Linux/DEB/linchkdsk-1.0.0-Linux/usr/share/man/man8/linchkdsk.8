@@ -1,0 +1,70 @@
+.TH LINCHKDSK 8 "2026-12" "linchkdsk 1.0.0" "System Administration"
+.SH NAME
+linchkdsk \- NTFS filesystem check and repair (Windows chkdsk compatible)
+.SH SYNOPSIS
+.B linchkdsk
+.RI [ options ] " device"
+.SH DESCRIPTION
+.B linchkdsk
+verifies and repairs NTFS volumes under Linux. It implements the Windows
+chkdsk stages: MFT verification, directory index checks, security descriptor
+checks, bitmap reconciliation, bad cluster handling and journal analysis.
+.PP
+Repairs are only performed when explicitly requested. A mounted read-write
+volume is never modified unless
+.B /x
+is given. The experimental
+.B \-\-replay
+delegates real journal replay to
+.BR ntfsrecover (8).
+.SH OPTIONS
+.TP
+.B /scan
+Read-only check (no writes).
+.TP
+.B /offlinescan
+Read-only offline check.
+.TP
+.B /f
+Fix filesystem errors.
+.TP
+.B /r
+Fix errors and scan/relocate bad clusters (implies /f).
+.TP
+.B /x
+Force volume dismount before repair.
+.TP
+.B /v
+Verbose output.
+.TP
+.B /i
+Skip index verification.
+.TP
+.B /c
+Skip index cycle checks.
+.TP
+.B /b
+Re-evaluate bad clusters (implies /r).
+.TP
+.B /l:size
+Set log file size in KB.
+.TP
+.B \-\-replay
+Replay a dirty $LogFile (delegated to ntfsrecover for real journals).
+.TP
+.B \-\-secure-rebuild
+Rebuild $SII/$SDH entries from $SDS and reassign missing security IDs.
+.TP
+.B \-\-undo N
+Undo the last N transaction sets (delegated to ntfsrecover -u N).
+.TP
+.B \-\-raw-info
+Print BPB and $MFT/$LogFile/$Bitmap/$BadClus runlists without mounting.
+.SH EXIT STATUS
+0 no errors; 1 errors fixed; 2 errors found but not fixed; 4 internal error.
+.SH SEE ALSO
+.BR ntfsfix (8),
+.BR ntfsinfo (8),
+.BR ntfsrecover (8).
+.SH AUTHORS
+linchkdsk project, based on reverse engineering of Windows untfs.dll.

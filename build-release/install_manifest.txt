@@ -1,0 +1,5 @@
+/usr/bin/linchkdsk
+/usr/share/man/man8/linchkdsk.8
+/usr/share/bash-completion/completions/linchkdsk
+/usr/share/doc/linchkdsk/LICENSE
+/usr/share/doc/linchkdsk/README.md

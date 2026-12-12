@@ -1,0 +1,20 @@
+# Maintainer: linchkdsk contributors
+pkgname=linchkdsk
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="NTFS filesystem check and repair (Windows chkdsk compatible)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/example/linchkdsk"
+license=('MIT' 'GPL-2.0-or-later')
+depends=('ntfs-3g')
+makedepends=('cmake' 'gcc')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+build() {
+    cmake -S "$pkgname-$pkgver" -B build -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build build -j"$(nproc)"
+}
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+}

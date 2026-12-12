@@ -29,12 +29,15 @@ Stage 7  Recover orphaned files into \found.NNN
 | Orphan recovery to `\found.NNN` | ✅ |
 | `$Bitmap`: rebuilt from every attribute runlist, safe reconciliation | ✅ |
 | `$BadClus:$Bad` runlist update + bad-cluster relocation | ✅ |
-| `$Secure`: `$SDS` parsing, per-file `$SII` lookup, guarded `$SII`/`$SDH` rebuild | ✅ / partial |
-| `$Extend` (`$ObjId`, `$Quota`, `$Reparse`) | verification only |
-| `$LogFile` replay | real journals delegated to `ntfsrecover` (validated); built-in engine for synthetic logs |
-| Full `$INDEX_ALLOCATION` B-tree rebuild | reconciliation only |
-| Automatic undo of uncommitted transactions | manual `--undo N` via `ntfsrecover` |
-| Cross-validation on multiple Windows crash images | one image validated; more needed |
+| `$Secure`: `$SDS` parsing, per-file `$SII` lookup, guarded `$SII`/`$SDH` rebuild, safe security_id reassignment | ✅ (end-to-end rebuild validation pending) |
+| `$Extend`: `$ObjId`/`$Quota`/`$Reparse` children and `$O`/`$Q`/`$R` index traversal | verification ✅, rebuild ❌ |
+| `$LogFile` replay | real journals delegated to the reference `ntfsrecover` (validated on a real crash); built-in engine for synthetic logs |
+| Manual undo (`--undo N`) | operational (delegated to `ntfsrecover -u`) |
+| Automatic undo of uncommitted transactions | ❌ (needs transaction table) |
+| Full `$INDEX_ALLOCATION` B-tree rebuild | ❌ (targeted reconciliation only) |
+| Attribute lists / extension records | read-side extents merge ✅, write-side ❌ |
+| Edge cases: 4K sectors, variable index block size, `$LogFile` v2.0 guard | ✅ |
+| Cross-validation on multiple Windows crash images | one real crash image validated; corpus needed |
 
 **Safety first.** Anything that cannot be proven correct is refused instead of
 written. `/scan` never writes. Repairs only run for `/f` and `/r`, and never on
@@ -63,6 +66,51 @@ cmake --build build -j"$(nproc)"
 
 Without `libntfs-3g`, the build falls back to a stub mode: unit tests run, but
 no volume can be opened.
+
+## Installation and distribution packages
+
+Build native packages for your distribution:
+
+```bash
+./scripts/build-package.sh          # builds Release + .deb and .tar.gz
+# RPM:  GENERATORS=RPM ./scripts/build-package.sh   (requires rpmbuild)
+```
+
+Install the resulting package with the distro tool:
+
+```bash
+sudo apt install ./build-release/linchkdsk_1.0.0_amd64.deb   # Debian/Ubuntu
+sudo dnf install ./build-release/linchkdsk-1.0.0-*.rpm       # Fedora
+sudo pacman -U linchkdsk-1.0.0-1-x86_64.pkg.tar.zst          # Arch (PKGBUILD)
+```
+
+After installation the command is in the system `PATH`:
+
+```bash
+linchkdsk --help
+man linchkdsk        # installed man page
+```
+
+The package installs:
+
+| Path | Content |
+|---|---|
+| `/usr/bin/linchkdsk` | executable |
+| `/usr/share/man/man8/linchkdsk.8` | man page |
+| `/usr/share/bash-completion/completions/linchkdsk` | bash completion |
+| `/usr/share/doc/linchkdsk/` | README, license |
+
+Packaging metadata is provided for **Debian/Ubuntu** (CPack DEB),
+**Fedora/openSUSE** (`packaging/linchkdsk.spec`) and **Arch**
+(`packaging/PKGBUILD`).
+
+Manual install to a custom prefix:
+
+```bash
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build -j"$(nproc)"
+sudo cmake --install build
+```
 
 ## Usage
 
@@ -143,6 +191,10 @@ safety, MFT corruption detection/repair, dirty journal detection, synthetic
 redo/undo, bitmap and HotFix replay, orphan recovery, dangling-index removal,
 bad-cluster relocation and directory re-indexing.
 
+The fuzz harness (`scripts/fuzz-test.sh`, 8 iterations by default) corrupts
+random bytes in the MFT/index area and checks that neither `/scan` nor `/f`
+crashes or hangs.
+
 The bad-sector harness needs narrowly scoped passwordless sudo:
 
 ```bash
@@ -176,14 +228,17 @@ Key design points:
 
 ```
 linchkdsk/
-├── src/          implementation (volume, stages, logfile, raw, index, ...)
-├── include/      public headers and ntfs-3g stub
-├── tests/        unit tests
-├── scripts/      build helpers, smoke, fuzz, dm-error, sudoers
-├── man/          linchkdsk.8
-├── README.md     this file
-├── USER_GUIDE.md bilingual user manual (FR/EN)
-└── STATUS.md     detailed implementation status
+├── src/            implementation (volume, stages, logfile, raw, index, ...)
+├── include/        public headers and ntfs-3g stub
+├── tests/          unit tests
+├── scripts/        build helpers, smoke, fuzz, dm-error, packaging
+├── completions/    bash completion
+├── packaging/      RPM spec and Arch PKGBUILD
+├── man/            linchkdsk.8
+├── LICENSE
+├── README.md       this file
+├── USER_GUIDE.md   bilingual user manual (FR/EN)
+└── STATUS.md       detailed implementation status
 ```
 
 The reverse-engineering notes live one directory up:
@@ -208,8 +263,8 @@ The reverse-engineering notes live one directory up:
 - Full `$INDEX_ALLOCATION` B-tree rebuild.
 - `$Extend` rebuild (`$ObjId`, `$Quota`, `$Reparse`).
 - Automatic undo of uncommitted transactions (transaction table decoding).
-- Attribute-list / extension-record support, compressed and encrypted
-  attributes, `$LogFile` v2.0.
+- Attribute-list write support (adding/removing extents), compressed and
+  encrypted attributes, `$LogFile` v2.0 (currently detected and refused).
 - Cross-validation against Windows `chkdsk` on a corpus of crash images.
 
 ## Credits
@@ -220,7 +275,14 @@ The reverse-engineering notes live one directory up:
 - Windows `untfs.dll` / `ifsutil.dll` reverse engineering documented in the
   companion analysis files.
 
-## License
+## License and third-party components
 
-MIT. NTFS is a filesystem format; this project is not affiliated with
-Microsoft.
+The project source is released under the MIT license (see `LICENSE`).
+
+The binary links against **`libntfs-3g` (GPLv2)** and can invoke the separate
+**`ntfsrecover`** program (GPLv2). As a result, **distributed binaries are
+effectively covered by the GPLv2**; the MIT terms apply to the original
+linchkdsk code. Distro packages should reflect this in their license field
+(`MIT AND GPL-2.0-or-later`).
+
+NTFS is a filesystem format; this project is not affiliated with Microsoft.

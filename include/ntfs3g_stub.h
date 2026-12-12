@@ -55,6 +55,7 @@ typedef uint16_t ntfschar;
 #define NTFS_ATTR_IS_NONRES(a)  ((a)->non_resident)
 #define NTFS_ATTR_INODE(a)      ((a)->ni)
 #define MFT_REC_ATTRS_OFFSET(r) ((r)->first_attr_offset)
+#define MFT_REC_BASE(r)         ((r)->base_record)
 
 /* Name helper: no conversion needed in stub */
 #define NTFS_NAME_CONV(ascii, buflen) ((ntfschar *)(ascii))
@@ -153,6 +154,7 @@ static inline int ntfs_bitmap_write(ntfs_bitmap *bmp, ntfs_inode *ni) { (void)bm
 #define NTFS_ATTR_IS_NONRES(a)  ((a)->rl != NULL)
 #define NTFS_ATTR_INODE(a)      ((a)->ni)
 #define MFT_REC_ATTRS_OFFSET(r) ((r)->attrs_offset)
+#define MFT_REC_BASE(r)         ((r)->base_mft_record)
 
 /* Convert an ASCII attribute name ("$I30") to ntfschar (UTF-16LE) */
 static inline ntfschar *ntfs_name_from_ascii(const char *ascii, ntfschar *buf)

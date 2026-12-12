@@ -1,0 +1,1 @@
+/usr/bin/cc  -Wall -Wextra -Werror=implicit-function-declaration -O2 -DNDEBUG CMakeFiles/test_bitmap.dir/test_bitmap.c.o CMakeFiles/test_bitmap.dir/__/src/bitmap.c.o CMakeFiles/test_bitmap.dir/__/src/utils.c.o CMakeFiles/test_bitmap.dir/__/src/volume.c.o -o test_bitmap  -lpthread -lntfs-3g -lrt -ldl 

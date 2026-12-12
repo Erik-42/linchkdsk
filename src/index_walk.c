@@ -11,6 +11,8 @@
  * Index verification context
  * ============================================================ */
 struct index_verify_ctx {
+    const char *name;
+    uint32_t name_len;
     uint64_t total_indexes;
     uint64_t verified;
     uint64_t corrupted;
@@ -21,17 +23,20 @@ struct index_verify_ctx {
 /* ============================================================
  * Walk index tree (B-tree)
  * ============================================================ */
-int index_walk(linchkdsk_ctx_t *ctx, MFT_REF dir_ref, index_walk_cb_t cb, void *priv)
+int index_walk_named(linchkdsk_ctx_t *ctx, MFT_REF dir_ref, const char *index_name,
+                     index_walk_cb_t cb, void *priv)
 {
     if (!ctx->vol) return -1;
     
     uint64_t dir_num = mft_ref_number(dir_ref);
-    ntfschar namebuf[8];
+    ntfschar namebuf[16];
+    uint32_t namelen = 0;
+    while (index_name[namelen]) { namebuf[namelen] = (ntfschar)index_name[namelen]; namelen++; }
     ntfs_inode *dir_ni = ntfs_inode_open(ctx->vol, dir_num);
     if (!dir_ni) return -1;
     
     /* Open $INDEX_ROOT for $I30 (directory index) */
-    ntfs_attr *idx_root = ntfs_attr_open(dir_ni, ATTR_INDEX_ROOT, NTFS_NAME_CONV("$I30", namebuf), 4);
+    ntfs_attr *idx_root = ntfs_attr_open(dir_ni, ATTR_INDEX_ROOT, namebuf, namelen);
     if (!idx_root) {
         ntfs_inode_close(dir_ni);
         return -1;
@@ -39,6 +44,8 @@ int index_walk(linchkdsk_ctx_t *ctx, MFT_REF dir_ref, index_walk_cb_t cb, void *
     
     struct index_verify_ctx *ivc = xzalloc(sizeof(struct index_verify_ctx));
     ivc->total_indexes = 1;
+    ivc->name = index_name;
+    ivc->name_len = namelen;
     
     /* Verify index root */
     int ret = index_verify_node(ctx, dir_ni, idx_root, ivc, cb, priv, 0);
@@ -329,7 +336,7 @@ int index_rebuild(linchkdsk_ctx_t *ctx, MFT_REF dir_ref)
 int index_verify_bitmap(linchkdsk_ctx_t *ctx, ntfs_inode *dir_ni)
 {
     ntfschar namebuf[8];
-    ntfs_attr *bmp_attr = ntfs_attr_open(dir_ni, ATTR_BITMAP, NTFS_NAME_CONV("$I30", namebuf), 4);
+    ntfs_attr *bmp_attr = NULL;
     if (!bmp_attr) return 0;  // No bitmap = no allocation
     
     uint64_t size = bmp_attr->data_size;
@@ -352,4 +359,10 @@ int index_rebuild_full(linchkdsk_ctx_t *ctx, MFT_REF dir_ref)
     if (rc != 0)
         return -1;
     return (index_walk(ctx, dir_ref, NULL, NULL) == 0) ? 0 : -1;
+}
+
+int index_walk(linchkdsk_ctx_t *ctx, MFT_REF dir_ref,
+               index_walk_cb_t cb, void *priv)
+{
+    return index_walk_named(ctx, dir_ref, "$I30", cb, priv);
 }

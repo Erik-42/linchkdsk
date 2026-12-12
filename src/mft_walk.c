@@ -101,6 +101,14 @@ int mft_walk(linchkdsk_ctx_t *ctx, mft_walk_cb_t cb, void *priv)
             continue;
         }
         
+        /* Extension records (attribute lists) are not files: skip them so
+         * they are not indexed, orphan-checked or repaired as standalone. */
+        if (le64_to_cpu(MFT_REC_BASE(rec)) != 0) {
+            ntfs_inode_close(ni);
+            linchkdsk_stage_update(ctx, i, "FRS %lu", i);
+            continue;
+        }
+
         /* Check if in use */
         if (le16_to_cpu(rec->flags) & 0x1) {
             mvc->processed++;

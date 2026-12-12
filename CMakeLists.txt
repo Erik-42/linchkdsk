@@ -83,6 +83,33 @@ target_compile_options(linchkdsk PRIVATE -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE)
 # Install
 install(TARGETS linchkdsk DESTINATION bin)
 install(FILES man/linchkdsk.8 DESTINATION share/man/man8)
+install(FILES completions/linchkdsk.bash
+        DESTINATION share/bash-completion/completions
+        RENAME linchkdsk)
+install(FILES LICENSE README.md DESTINATION share/doc/linchkdsk)
+
+# ------------------------------------------------------------
+# Packaging (CPack): DEB, RPM and TGZ
+# ------------------------------------------------------------
+set(CPACK_PACKAGE_NAME "linchkdsk")
+set(CPACK_PACKAGE_VENDOR "linchkdsk contributors")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+    "NTFS filesystem check and repair (Windows chkdsk compatible)")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+set(CPACK_PACKAGE_CONTACT "linchkdsk contributors")
+set(CPACK_STRIP_FILES ON)
+
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "linchkdsk contributors")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "ntfs-3g (>= 2022.10.3)")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+
+set(CPACK_RPM_PACKAGE_LICENSE "MIT AND GPL-2.0-or-later")
+set(CPACK_RPM_PACKAGE_REQUIRES "ntfs-3g")
+
+set(CPACK_GENERATOR "TGZ;DEB")
+include(CPack)
 
 # Tests
 enable_testing()

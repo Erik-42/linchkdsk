@@ -11,6 +11,12 @@
 #include <errno.h>
 #include <unistd.h>
 
+static const attr_header_t *find_attr(const uint8_t *rec, uint32_t rec_size,
+                                      uint32_t type, const char *stream);
+static int append_list_extents(linchkdsk_ctx_t *ctx, const uint8_t *rec,
+                               uint32_t rec_size, const char *stream,
+                               raw_run_t **runs, size_t *count);
+
 static uint64_t get_le(const uint8_t *p, unsigned n)
 {
     uint64_t v = 0;
@@ -359,6 +365,7 @@ int raw_init(linchkdsk_ctx_t *ctx)
 
     /* Extension records / attribute lists are not supported yet: refuse
      * clearly instead of silently using an incomplete $MFT runlist. */
+    bool has_attr_list = false;
     {
         uint32_t ao = le16_to_cpu(h->first_attr_offset);
         while (ao + 8 <= boot_len) {
@@ -367,10 +374,9 @@ int raw_init(linchkdsk_ctx_t *ctx)
             if (t == 0xffffffff || l < 8 || ao + l > boot_len)
                 break;
             if (t == ATTR_ATTRIBUTE_LIST) {
-                linchkdsk_warning(ctx, "raw: $MFT uses $ATTRIBUTE_LIST "
-                                  "(extension records); not supported");
-                free(boot);
-                return -1;
+                /* Attribute-list bootstrap: decode the base extent first,
+                 * install it, then read the extension records it points to. */
+                has_attr_list = true;
             }
             ao += l;
         }
@@ -396,6 +402,30 @@ int raw_init(linchkdsk_ctx_t *ctx)
 
     ctx->mft_size_clusters = (data_size + ctx->bytes_per_cluster - 1) /
                              ctx->bytes_per_cluster;
+
+    if (has_attr_list) {
+        /* Merge the $DATA extents referenced by the $ATTRIBUTE_LIST. */
+        uint8_t *rec = xmalloc(ctx->bytes_per_frs);
+        if (pread(ctx->device_fd, rec, ctx->bytes_per_frs,
+                  ctx->mft_lcn * ctx->bytes_per_cluster) !=
+            (ssize_t)ctx->bytes_per_frs) {
+            free(rec);
+            free(ctx->mft_runs);
+            ctx->mft_runs = NULL;
+            ctx->mft_run_count = 0;
+            return -1;
+        }
+        if (append_list_extents(ctx, rec, ctx->bytes_per_frs, NULL,
+                                &ctx->mft_runs, &ctx->mft_run_count) != 0) {
+            free(rec);
+            free(ctx->mft_runs);
+            ctx->mft_runs = NULL;
+            ctx->mft_run_count = 0;
+            return -1;
+        }
+        free(rec);
+        ctx->raw_ready = true;   /* allow reading extension records */
+    }
 
     if (load_record_runs(ctx, MFT_RECORD_LOGFILE, NULL,
                          &ctx->logfile_runs, &ctx->logfile_run_count) != 0) {
@@ -557,6 +587,9 @@ int raw_get_data_runs(linchkdsk_ctx_t *ctx, uint64_t recno,
         rc = raw_decompress_runs((const uint8_t *)na + mp_off,
                                  attr_len - mp_off,
                                  le64_to_cpu(na->lowest_vcn), runs, count);
+    if (rc == 0)
+        rc = append_list_extents(ctx, rec, ctx->bytes_per_frs, stream,
+                                 runs, count);
     free(rec);
     return rc;
 }
@@ -585,6 +618,13 @@ int raw_set_data_runs(linchkdsk_ctx_t *ctx, uint64_t recno,
         return -1;
     }
 
+    if (find_attr(rec, ctx->bytes_per_frs, ATTR_ATTRIBUTE_LIST, NULL)) {
+        if (ctx->verbose)
+            linchkdsk_warning(ctx, "raw: cannot rewrite runs of an attribute "
+                              "with $ATTRIBUTE_LIST");
+        free(rec);
+        return -1;
+    }
     uint32_t attr_len = le32_to_cpu(na->hdr.length);
     uint16_t mp_off = le16_to_cpu(na->mapping_pairs_offset);
     if (mp_off >= attr_len || attr_len > ctx->bytes_per_frs) {
@@ -712,4 +752,121 @@ int raw_find_owner(linchkdsk_ctx_t *ctx, uint64_t lcn,
     }
     free(rec);
     return -1;
+}
+
+/* ============================================================
+ * Attribute-list support (extension records)
+ * ============================================================ */
+static bool attr_name_matches(const uint8_t *rec, const attr_header_t *a,
+                              const char *stream)
+{
+    uint8_t slen = stream ? (uint8_t)strlen(stream) : 0;
+    if (a->name_length != slen)
+        return false;
+    if (!slen)
+        return true;
+    uint16_t noff = le16_to_cpu(a->name_offset);
+    for (uint8_t i = 0; i < slen; i++) {
+        uint16_t c = le16_to_cpu(*(const uint16_t *)((const uint8_t *)a +
+                                                     noff + i * 2));
+        if (c != (uint8_t)stream[i])
+            return false;
+    }
+    return true;
+}
+
+/* Find an attribute by type and (optional) name. */
+static const attr_header_t *find_attr(const uint8_t *rec, uint32_t rec_size,
+                                      uint32_t type, const char *stream)
+{
+    const mft_record_header_t *h = (const mft_record_header_t *)rec;
+    uint32_t off = le16_to_cpu(h->first_attr_offset);
+    while (off + sizeof(attr_header_t) <= rec_size) {
+        const attr_header_t *a = (const attr_header_t *)(rec + off);
+        uint32_t t = le32_to_cpu(a->type);
+        uint32_t len = le32_to_cpu(a->length);
+        if (t == 0xffffffff || len < sizeof(attr_header_t) ||
+            off + len > rec_size)
+            break;
+        if (t == type && attr_name_matches(rec, a, stream))
+            return a;
+        off += len;
+    }
+    return NULL;
+}
+
+/* Append the $DATA extents described by an $ATTRIBUTE_LIST. */
+static int append_list_extents(linchkdsk_ctx_t *ctx, const uint8_t *rec,
+                               uint32_t rec_size, const char *stream,
+                               raw_run_t **runs, size_t *count)
+{
+    const attr_header_t *a = find_attr(rec, rec_size, ATTR_ATTRIBUTE_LIST, NULL);
+    if (!a)
+        return 0;
+
+    if (!a->non_resident) {
+        uint32_t vlen = le32_to_cpu(*(const uint32_t *)
+                                    ((const uint8_t *)a + 16));
+        uint16_t voff = le16_to_cpu(*(const uint16_t *)
+                                    ((const uint8_t *)a + 20));
+        const uint8_t *p = (const uint8_t *)a + voff;
+        const uint8_t *end = p + vlen;
+        uint8_t *ext = xmalloc(ctx->bytes_per_frs);
+        int rc = 0;
+        while (p + 26 <= end) {
+            uint32_t type = le32_to_cpu(*(const uint32_t *)p);
+            uint16_t elen = le16_to_cpu(*(const uint16_t *)(p + 4));
+            uint8_t nl = p[6];
+            uint8_t noff = p[7];
+            uint64_t mref = le64_to_cpu(*(const uint64_t *)(p + 16));
+            uint64_t extno = mft_ref_number(mref);
+
+            if (elen < 26 || p + elen > end)
+                break;
+            bool name_ok = true;
+            uint8_t slen = stream ? (uint8_t)strlen(stream) : 0;
+            if (type == ATTR_DATA && nl == slen) {
+                for (uint8_t i = 0; i < slen; i++) {
+                    uint16_t c = le16_to_cpu(*(const uint16_t *)(p + noff + i * 2));
+                    if (c != (uint8_t)stream[i]) { name_ok = false; break; }
+                }
+            } else if (type == ATTR_DATA) {
+                name_ok = false;
+            }
+
+            if (type == ATTR_DATA && name_ok && extno != 0 &&
+                extno != UINT64_MAX) {
+                if (raw_read_record_logical(ctx, extno, ext) == 0) {
+                    const attr_nonresident_t *na = (const attr_nonresident_t *)
+                        find_attr(ext, ctx->bytes_per_frs, ATTR_DATA, stream);
+                    if (na) {
+                        uint32_t alen = le32_to_cpu(na->hdr.length);
+                        uint16_t mp = le16_to_cpu(na->mapping_pairs_offset);
+                        raw_run_t *more = NULL;
+                        size_t nmore = 0;
+                        if (mp < alen &&
+                            raw_decompress_runs((const uint8_t *)na + mp,
+                                                alen - mp,
+                                                le64_to_cpu(na->lowest_vcn),
+                                                &more, &nmore) == 0) {
+                            raw_run_t *nr = realloc(*runs,
+                                                    (*count + nmore) * sizeof(raw_run_t));
+                            if (!nr) { free(more); rc = -1; break; }
+                            memcpy(nr + *count, more, nmore * sizeof(raw_run_t));
+                            *runs = nr;
+                            *count += nmore;
+                            free(more);
+                        }
+                    }
+                } else {
+                    rc = -1;
+                    break;
+                }
+            }
+            p += elen;
+        }
+        free(ext);
+        return rc;
+    }
+    return -1;   /* non-resident attribute list not supported */
 }

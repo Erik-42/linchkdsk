@@ -1,0 +1,5 @@
+5402f6ac2ffe5dece920064342f7d03d  usr/bin/linchkdsk
+b06797277b64263908f023fbc1e5dc06  usr/share/bash-completion/completions/linchkdsk
+93b7999c1f9aba54c77994b501fd7a56  usr/share/doc/linchkdsk/LICENSE
+d4d6fa769bf0086d6c3b06276125a074  usr/share/doc/linchkdsk/README.md
+421a9707072a1e4c5f956d9a026f3cc2  usr/share/man/man8/linchkdsk.8

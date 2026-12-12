@@ -366,9 +366,17 @@ int stage3_verify_security(linchkdsk_ctx_t *ctx)
                 ctx->error_count++;
             } else {
                 ntfs_attr_close(idx);
-                if (ctx->verbose)
+                int wr = index_walk_named(ctx,
+                                          mft_ref_pack(inum, 0),
+                                          meta[i].index, NULL, NULL);
+                if (wr != 0) {
+                    linchkdsk_warning(ctx, "  $Extend/%s: %s index corrupt",
+                                      meta[i].file, meta[i].index);
+                    ctx->error_count++;
+                } else if (ctx->verbose) {
                     linchkdsk_info(ctx, "  $Extend/%s (%s) OK",
                                    meta[i].file, meta[i].index);
+                }
             }
             ntfs_inode_close(child);
         }
