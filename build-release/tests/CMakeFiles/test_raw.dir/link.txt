@@ -1,1 +1,0 @@
-/usr/bin/cc  -Wall -Wextra -Werror=implicit-function-declaration -O2 -DNDEBUG CMakeFiles/test_raw.dir/test_raw.c.o CMakeFiles/test_raw.dir/__/src/raw.c.o CMakeFiles/test_raw.dir/__/src/utils.c.o -o test_raw  -lpthread -lntfs-3g -lrt -ldl -lpthread -lntfs-3g -lrt -ldl 

@@ -1,1 +1,0 @@
-/usr/bin/cc  -Wall -Wextra -Werror=implicit-function-declaration -O2 -DNDEBUG CMakeFiles/test_mft.dir/test_mft.c.o CMakeFiles/test_mft.dir/__/src/mft_walk.c.o CMakeFiles/test_mft.dir/__/src/utils.c.o CMakeFiles/test_mft.dir/__/src/volume.c.o -o test_mft  -lpthread -lntfs-3g -lrt -ldl 

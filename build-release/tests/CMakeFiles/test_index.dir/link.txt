@@ -1,1 +1,0 @@
-/usr/bin/cc  -Wall -Wextra -Werror=implicit-function-declaration -O2 -DNDEBUG CMakeFiles/test_index.dir/test_index.c.o CMakeFiles/test_index.dir/__/src/index_walk.c.o CMakeFiles/test_index.dir/__/src/utils.c.o CMakeFiles/test_index.dir/__/src/volume.c.o -o test_index  -lpthread -lntfs-3g -lrt -ldl 
