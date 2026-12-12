@@ -1,0 +1,6 @@
+test_bitmap 42 7.20316e-05
+test_mft 42 4.97726e-05
+test_logfile 42 4.18936e-05
+test_index 42 4.08665e-05
+test_raw 42 4.06971e-05
+---
